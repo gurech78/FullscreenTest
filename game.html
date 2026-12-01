@@ -54,6 +54,17 @@
     /* Nach dem Swipe (Leisten weg, Scrollen gesperrt): weisser Header ausgeblendet */
     html.locked .site-header { display: none; }
 
+    /* Vollbild verlassen / wieder aktivieren: rechts oben, direkt unter Spielerschutz-Leiste bzw. Header */
+    .fs-toggle {
+      position: absolute; top: 100%; right: max(10px, env(safe-area-inset-right)); margin-top: 10px;
+      width: 40px; height: 40px; border: 0; border-radius: 10px;
+      background: rgba(0, 0, 0, .45); color: #fff; cursor: pointer;
+      display: none; place-items: center;
+    }
+    .fs-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    html.locked #btn-fs-exit { display: grid; }
+    html.released #btn-fs-enter { display: grid; }
+
     /* Messwerte unter dem Titel */
     #status { font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .8; text-align: center; white-space: pre-line; padding: 0 16px; }
 
@@ -102,6 +113,12 @@
       <div class="site-header">
         <span class="logo">SWISSLOS</span><span class="title">SPIEL</span><span class="balance">CHF 21.70</span>
       </div>
+      <button class="fs-toggle" id="btn-fs-exit" title="Vollbild verlassen" aria-label="Vollbild verlassen">
+        <svg viewBox="0 0 24 24"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg>
+      </button>
+      <button class="fs-toggle" id="btn-fs-enter" title="Vollbild" aria-label="Vollbild">
+        <svg viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>
+      </button>
     </div>
   </div>
 
@@ -268,15 +285,43 @@
       state = e;
       renderStatus();
     }
+    // ---------- Gefakten Vollbildmodus verlassen / wieder aktivieren (nicht Teil von GLU) ----------
+    // Verlassen: Maximizer abschalten (wie GLU deactivate()) und die Seite wieder normal scrollbar
+    // machen. Ohne touch-action:none und Overscroll-Sperre holt eine Wischbewegung nach unten
+    // die Safari-Leisten zurück; die Aufforderung erscheint dann nicht mehr.
+    let released = false;
+    function exitFakeFullscreen() {
+      if (state == 2) hideSwipeUp();
+      state = 0;
+      released = true;
+      resume();
+      document.documentElement.style.overscrollBehaviorY = '';
+      document.body.style.touchAction = 'auto';
+      document.body.style.overflow = 'auto';
+      log('Vollbild verlassen, Seite scrollbar');
+      renderStatus();
+    }
+    function enterFakeFullscreen() {
+      released = false;
+      document.body.style.touchAction = 'none';
+      document.body.style.overflow = 'hidden';
+      state = 1;
+      log('Vollbild wieder aktiviert');
+      update();
+    }
+    document.getElementById('btn-fs-exit').addEventListener('click', exitFakeFullscreen);
+    document.getElementById('btn-fs-enter').addEventListener('click', enterFakeFullscreen);
+
     function onViewportModelChanged() {
       if (state != 0) update(); else renderStatus();
     }
 
     function renderStatus() {
       document.documentElement.classList.toggle('locked', active && state == 1 && getCurrentOrientation() == 'landscape');
+      document.documentElement.classList.toggle('released', active && released);
       statusEl.textContent =
         `innerHeight ${innerHeight} · outerHeight ${outerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(scrollY)}\n` +
-        `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
+        `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? (released ? 'pausiert' : 'aktiv') : 'inaktiv'} · Zustand ${state}` +
         (forced ? ' · force' : '') + '\n' + lines.join(' → ');
     }
 
