@@ -54,12 +54,8 @@
     /* Nach dem Swipe (Leisten weg, Scrollen gesperrt): weisser Header ausgeblendet */
     html.locked .site-header { display: none; }
 
-    /* Diagnosezeile nur mit ?debug */
-    #status {
-      display: none; position: absolute; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom));
-      font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .75; text-align: center; white-space: pre-line;
-    }
-    html.debug #status { display: block; }
+    /* Messwerte unter dem Titel */
+    #status { font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .8; text-align: center; white-space: pre-line; padding: 0 16px; }
 
     /* Aufforderung: CSS 1:1 aus GLU media/web.css (.gdkSwipeUpOverlay) */
     .gdkSwipeUpOverlay {
@@ -97,14 +93,16 @@
 </head>
 <body>
   <div id="game">
-    <div class="stage"><h1>Hier kommt das Spiel</h1></div>
+    <div class="stage">
+      <h1>Hier kommt das Spiel</h1>
+      <div id="status"></div>
+    </div>
     <div class="chrome">
       <div class="protect">🛡 Spielerschutz <a href="index.html">EXIT</a></div>
       <div class="site-header">
         <span class="logo">SWISSLOS</span><span class="title">SPIEL</span><span class="balance">CHF 21.70</span>
       </div>
     </div>
-    <div id="status"></div>
   </div>
 
   <div id="swipe" class="gdkSwipeUpOverlay">
@@ -291,7 +289,6 @@
       active = !(isNaN(sv) || !isFinite(iosMajor) || iosMajor < 14 || excludedSafari);
     }
 
-    document.documentElement.classList.toggle('debug', params.has('debug'));
     document.getElementById('btn-debug').hidden = !forced;
     document.getElementById('btn-debug').addEventListener('click', () => { testDismissed = true; update(); });
 
