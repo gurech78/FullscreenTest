@@ -47,7 +47,8 @@
     .stage h1 { font: 800 clamp(22px, 6vmin, 40px)/1.2 -apple-system, sans-serif; text-shadow: 0 2px 12px #0006; }
 
     /* Seiten-Chrome von swisslos.ch, liegt über der Spielfläche */
-    .chrome { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+    /* z-index über der Aufforderung (#swipe: 17): Header bleibt sichtbar und klickbar */
+    .chrome { position: absolute; top: 0; left: 0; right: 0; z-index: 20; }
     /* Header wie swisslos.ch (Header-Widget 1.0.34, mobile Variante < 1200px):
        Spielerschutz-Leiste 18px, Hauptzeile 48px, Rand 15px, Roboto/Arial */
     .chrome { font-family: "Roboto", "Arial", sans-serif; color: #262626; }
@@ -115,6 +116,7 @@
     }
     #swipe .hint p { font: 700 clamp(17px, 4.5vmin, 24px)/1.3 -apple-system, sans-serif; }
     #swipe .hand { width: 72px; height: 72px; animation: swipe-hand 2s ease-in-out infinite; }
+    #swipe .sim { pointer-events: auto; margin-top: 18px; }
     /* Die Bewegung läuft auf dem Element (nicht im SVG), darum wird nichts abgeschnitten */
     @keyframes swipe-hand {
       0%   { transform: translateY(24px) scale(1);   opacity: 0; }
@@ -134,7 +136,7 @@
   <div id="game">
     <div class="stage">
       <h1>Hier kommt das Spiel</h1>
-      <div class="version">Version: PR #9</div>
+      <div class="version">Version: PR #10</div>
       <div class="sim">Simulation Hochformat:
         <button type="button" data-sim="fit">Spiel passt</button>
         <button type="button" data-sim="tall">Spiel zu hoch</button>
@@ -178,6 +180,10 @@
       <svg class="hand" viewBox="0 0 64 64" aria-hidden="true">
         <path fill="#fff" d="M26 8a5 5 0 0 1 10 0v20l2-.6a5 5 0 0 1 6 3.1l.1.3 3.3-.9a5 5 0 0 1 5.8 3.3l2.6 8.4a14 14 0 0 1-2.4 12.7L48 61H23l-9.6-14.4a5 5 0 0 1 7.7-6.3L26 45z"/>
       </svg>
+      <div class="sim">Simulation Hochformat:
+        <button type="button" data-sim="fit">Spiel passt</button>
+        <button type="button" data-sim="tall">Spiel zu hoch</button>
+      </div>
     </div>
     <button class="debug-close" id="btn-debug" hidden>Test: Aufforderung schliessen</button>
   </div>
@@ -276,6 +282,32 @@
     function availableHeight() {    // Platz fürs Spiel mit Leisten und Header
       return window.innerHeight - chromeFullHeight();
     }
+    // Hochformat: Safari 26 klappt die Leisten nur teilweise ein. Darum wird nicht verlangt, dass das Spiel
+    // danach ganz passt, sondern gesperrt, sobald die Leisten eingeklappt sind – wie im Querformat.
+    // Erkennung: innerHeight mind. 20 px über dem kleinsten Wert im Hochformat (= mit Leisten),
+    // oder ersatzweise: Aufforderung um mehr als 40 px gescrollt und Finger losgelassen.
+    let portraitMinH = Infinity;
+    let portraitScrolled = false;
+    let lockedH = 0;
+    let touching = false;
+    let scrollTimer = null;
+    function portraitCollapsed() {
+      return window.innerHeight >= portraitMinH + 20 || portraitScrolled;
+    }
+    function checkPortraitScroll() {
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(() => {
+        if (state == 2 && getCurrentOrientation() == 'portrait' && !touching && window.scrollY > 40) {
+          portraitScrolled = true;
+          log('Hochformat: gescrollt → sperren');
+          update();
+        }
+      }, 200);
+    }
+    window.addEventListener('scroll', checkPortraitScroll, { passive: true });
+    window.addEventListener('touchstart', () => { touching = true; }, { passive: true });
+    ['touchend', 'touchcancel'].forEach((t) => window.addEventListener(t, () => { touching = false; checkPortraitScroll(); }, { passive: true }));
+
     function portraitGameTooTall() {
       return gameHeight() > availableHeight();
     }
@@ -313,7 +345,7 @@
         if (window.innerHeight + 1 < window.screen.width) return true;
         return false;
       }
-      return portraitGameTooTall();
+      return portraitGameTooTall() && !portraitCollapsed();
     }
     // GLU: Us() – bei fokussiertem Eingabefeld keine Aufforderung
     function inputCheck(e) {
@@ -368,12 +400,19 @@
     function update() {
       const o = getCurrentOrientation();
       const rotated = o !== lastOrientation;
-      if (rotated) { lastOrientation = o; maximizedBySwipe = false; }
+      if (rotated) { lastOrientation = o; maximizedBySwipe = false; portraitMinH = Infinity; portraitScrolled = false; }
+      if (o == 'portrait') {
+        portraitMinH = Math.min(portraitMinH, window.innerHeight);
+        // Leisten wieder sichtbar (Fenster wieder niedriger als beim Sperren) → Scroll-Sperre aufheben
+        if (portraitScrolled && window.innerHeight < lockedH - 20) portraitScrolled = false;
+      }
       let e = isBrowserChromeMaximized() ? 2 : 1;
       e = inputCheck(e);
       if (state == 2 && e == 1) {
         hideSwipeUp(); resume();
-        maximizedBySwipe = !rotated;   // per Swipe maximiert (nicht bloss gedreht)
+        // per Swipe maximiert (nicht bloss gedreht und im Hochformat nicht bloss auf «Spiel passt» umgeschaltet)
+        maximizedBySwipe = !rotated && (o == 'landscape' || portraitCollapsed());
+        lockedH = window.innerHeight;
       } else if (state == 1 && e == 2) {
         suspend(); showSwipeUp();
       }
@@ -387,6 +426,7 @@
     // Stufe 2, falls die Leisten nach 800 ms noch fehlen: Seite neu laden (beim Laden sind sie immer sichtbar).
     const EXIT_FLAG = 'fs-exit-reload';
     function exitFakeFullscreen() {
+      portraitScrolled = false;
       log('Vollbild verlassen: Leisten zurückholen');
       exiting = true;
       maximizedBySwipe = false;
@@ -421,7 +461,7 @@
       statusEl.textContent =
         `innerHeight ${innerHeight} · outerHeight ${outerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(scrollY)}\n` +
         `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
-        (forced ? ' · force' : '') + `\nHochformat-Simulation: ${simMode === 'fit' ? 'Spiel passt' : 'Spiel zu hoch'} · Spiel ${gameHeight()}px · Platz ${availableHeight()}px\n` + lines.join(' → ');
+        (forced ? ' · force' : '') + `\nHochformat-Simulation: ${simMode === 'fit' ? 'Spiel passt' : 'Spiel zu hoch'} · Spiel ${gameHeight()}px · Platz ${availableHeight()}px · min ${isFinite(portraitMinH) ? portraitMinH : '–'} · eingeklappt ${portraitCollapsed() ? 'ja' : 'nein'}\n` + lines.join(' → ');
     }
 
     // ---------- Auswahl des Maximizers (GLU: env_web.js) ----------
