@@ -147,6 +147,92 @@
       margin: 0;
     }
     code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; }
+
+    /* ---------- Spiel-Ansicht mit Swipe-up-Maximizer (Muster Playtech GPAS) ---------- */
+    #game { display: none; }
+    /* Normalzustand im Spiel: Dokument exakt so hoch wie der Viewport, nichts scrollt */
+    html.game-mode, html.game-mode body { height: 100%; }
+    html.game-mode body { margin: 0; padding: 0; overflow: hidden; touch-action: none; }
+    html.game-mode main { display: none; }
+    html.game-mode #game {
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 45%, #1d4ed8, #0b1f7a 75%);
+      color: #fff;
+      overflow: hidden;
+    }
+    /* Seiten-Chrome wie auf swisslos.ch (Spielerschutz-Leiste + Header) */
+    #game .protect {
+      flex: none; background: #222; color: #fff; text-align: center;
+      font: italic 600 11px/22px -apple-system, sans-serif; position: relative;
+    }
+    #game .protect .exit-link {
+      position: absolute; right: 0; top: 0; height: 100%; padding: 0 10px;
+      background: #15803d; font-style: normal; letter-spacing: .15em; cursor: pointer;
+    }
+    #game .site-header {
+      flex: none; display: flex; align-items: center; justify-content: space-between;
+      background: #fff; color: #111; padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+      font-weight: 800;
+    }
+    #game .site-header .logo { color: #e30613; font-size: 20px; letter-spacing: .02em; }
+    #game .site-header .title { color: #1d4ed8; font-size: 20px; }
+    #game .site-header .balance { font-weight: 600; font-size: 14px; }
+    /* Spielfläche */
+    #game .stage {
+      flex: 1; display: grid; place-items: center; align-content: center; gap: 3vmin;
+      padding: 0 max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
+    }
+    #game .card {
+      width: 18vmin; height: 25vmin; border-radius: 1.5vmin; background: #fff; color: #dc2626;
+      display: grid; place-items: center; font: 900 14vmin/1 -apple-system, sans-serif;
+      box-shadow: 0 1vmin 3vmin #0008; animation: flip 1.6s ease-in-out infinite;
+    }
+    @keyframes flip { 50% { transform: rotate(-6deg) translateY(-1vmin); } }
+    #game.suspended .card { animation-play-state: paused; }
+    #game .tiles { display: flex; gap: 2vmin; }
+    #game .tile {
+      width: 13vmin; height: 9vmin; border-radius: 2vmin; background: #eef2ff; color: #1e3a8a;
+      display: grid; place-items: center; font: 900 6vmin/1 -apple-system, sans-serif;
+      box-shadow: 0 0 0 .6vmin #2563eb;
+    }
+    #game .status { font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .75; text-align: center; white-space: pre-line; }
+
+    /* Aufforderungs-Ebene (entspricht .gdkSwipeUpOverlay) */
+    .swipe-overlay {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+      height: 100%;
+      background: #000c;
+      z-index: 10000;
+      visibility: hidden;
+    }
+    /* Kern des Tricks: Ebene höher als der Viewport → Dokument wird scrollbar */
+    .swipe-overlay.visible { visibility: visible; height: 150vh; }
+    .swipe-overlay .hint {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 12px;
+      color: #fff;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .swipe-overlay svg { width: 110px; height: 110px; animation: swipe-hand 2s ease-in-out infinite; }
+    @keyframes swipe-hand {
+      0%   { transform: translateY(40px) scale(1);   opacity: 0; }
+      20%  { transform: translateY(40px) scale(.9);  opacity: 1; }
+      70%  { transform: translateY(-40px) scale(.9); opacity: 1; }
+      100% { transform: translateY(-50px) scale(1);  opacity: 0; }
+    }
+    .swipe-overlay .debug-close[hidden] { display: none; }
+    .swipe-overlay .debug-close { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); width: auto; pointer-events: auto; }
   </style>
 </head>
 <body>
@@ -188,9 +274,20 @@
     <button id="btn-video-webkit">Video: webkitEnterFullscreen()</button>
   </section>
 
-  <!-- 4. Log -->
+  <!-- 4. Swipe-up-Maximizer -->
   <section>
-    <h2>4. Log</h2>
+    <h2>4. Spiel-Ansicht mit Swipe-up (Muster Swiss Casinos / Playtech)</h2>
+    <p class="muted">Öffnet eine Spiel-Ansicht im Stil von Big21. Auf dem iPhone im Querformat erscheint eine Aufforderung,
+      nach oben zu wischen. Safari blendet dabei seine Leisten aus. Danach ist die Seite nicht mehr scrollbar, sodass die Leisten
+      bei leichtem Wischen nicht zurückkommen. Erst ein Tippen an den oberen Rand holt sie zurück, dann erscheint die Aufforderung erneut.</p>
+    <button id="btn-game">Spiel-Ansicht öffnen</button>
+    <p class="muted">Direktlink: <code>?game</code> · Abschalten: <code>?swipeupoff</code> · Auf jedem Gerät testen
+      (ohne iPhone-Prüfung): <code>?game&amp;swipeup=force</code></p>
+  </section>
+
+  <!-- 5. Log -->
+  <section>
+    <h2>5. Log</h2>
     <pre id="log"></pre>
     <button id="btn-clear" class="secondary">Log leeren</button>
   </section>
@@ -205,10 +302,36 @@
       via „Zum Home-Bildschirm“ als Web-App starten (<code>display-mode: standalone</code> – ganz ohne Safari-Leisten).<br>
       • <b>Querformat erzwingen:</b> <code>screen.orientation.lock()</code> funktioniert nur auf Android (Chrome) im Fullscreen; Safari/iOS unterstützt es nicht.
       Auf dem iPhone bleibt nur das Drehen per CSS (<code>transform: rotate(90deg)</code>) oder ein Hinweis „Bitte Gerät drehen“.<br>
+      • <b>Swipe-up-Muster:</b> Ein Hack auf Basis von Erfahrungswerten (30&nbsp;px, 78&nbsp;px, iOS-Versionen). Playtech schliesst Safari 26.0/26.1
+      ausdrücklich aus. Vor jedem iOS-Release auf echten Geräten testen und einen Abschalter vorsehen.<br>
       • Alle Fullscreen-Aufrufe müssen aus einer Benutzer-Geste (z.&nbsp;B. <code>click</code>) heraus erfolgen.
     </p>
   </section>
 </main>
+
+<!-- Spiel-Ansicht (nur im Spiel-Modus sichtbar) -->
+<div id="game" aria-hidden="true">
+  <div class="protect">🛡 Spielerschutz <span class="exit-link" id="btn-game-exit" role="button">EXIT</span></div>
+  <div class="site-header">
+    <span class="logo">SWISSLOS</span><span class="title">BIG21</span><span class="balance">CHF 21.70</span>
+  </div>
+  <div class="stage">
+    <div class="card">6</div>
+    <div class="tiles"><div class="tile">2</div><div class="tile">2</div><div class="tile">8</div><div class="tile">14</div><div class="tile">9</div></div>
+    <div class="status" id="game-status"></div>
+  </div>
+</div>
+
+<!-- Aufforderung (entspricht .gdkSwipeUpOverlay); direkt unter body, damit 150vh das Dokument verlängert -->
+<div class="swipe-overlay" id="swipe-overlay">
+  <div class="hint">
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <path fill="#fff" d="M26 8a5 5 0 0 1 10 0v20l2-.6a5 5 0 0 1 6 3.1l.1.3 3.3-.9a5 5 0 0 1 5.8 3.3l2.6 8.4a14 14 0 0 1-2.4 12.7L48 61H23l-9.6-14.4a5 5 0 0 1 7.7-6.3L26 45z"/>
+    </svg>
+    <span>Nach oben wischen für Vollbild</span>
+    <button class="debug-close" id="btn-swipe-debug" hidden>Test: Aufforderung schliessen</button>
+  </div>
+</div>
 
 <script>
   const $ = (id) => document.getElementById(id);
@@ -405,6 +528,124 @@
     log('Event webkitpresentationmodechanged: ' + video.webkitPresentationMode));
 
   $('btn-clear').addEventListener('click', () => (logEl.textContent = ''));
+
+  // ---------- 4. Swipe-up-Maximizer (Nachbau von Playtech GPAS «vmi») ----------
+  const swipe = (() => {
+    const params = new URLSearchParams(location.search);
+    const forced = params.get('swipeup') === 'force';
+    const overlay = $('swipe-overlay');
+    const game = $('game');
+    const ua = navigator.userAgent;
+    let active = false;     // Spiel-Ansicht offen
+    let shown = false;      // Aufforderung sichtbar
+    let testDismissed = false;
+
+    const isIPhone = /iPhone|iPod/.test(ua);
+    const iosMajor = +((ua.match(/OS (\d+)_/) || [])[1] || 0);
+    // Nur echtes Safari (nicht Chrome/Firefox/Edge auf iOS, keine In-App-Browser)
+    const isSafari = /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+    const safariVersion = (ua.match(/Version\/(\d+)\.(\d+)/) || []).slice(1).join('.');
+    const inIframe = window.self !== window.top;
+
+    function isLandscape() {
+      return window.matchMedia('(orientation: landscape)').matches;
+    }
+
+    // Wann der Mechanismus überhaupt greift (Schritt 1)
+    function supported() {
+      if (params.has('swipeupoff')) return false;
+      if (forced) return true;
+      if (!isIPhone || !isSafari || iosMajor < 14 || inIframe) return false;
+      if (safariVersion === '26.0' || safariVersion === '26.1') return false; // wie Playtech: ausgenommen
+      if (iosMajor >= 15 && !isLandscape()) return false;                    // ab iOS 15 nur Landscape
+      return true;
+    }
+
+    // Sind die Safari-Leisten sichtbar? (Schritt 3)
+    function barsVisible() {
+      if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.01) return false; // gezoomt
+      const el = document.activeElement;
+      if (el && (el.matches('input, textarea, select') || el.isContentEditable)) return false;      // Tastatur
+      // Auf iOS bleibt screen.width die kurze Geräteseite, auch im Querformat
+      const shortSide = Math.min(screen.width, screen.height);
+      const longSide = Math.max(screen.width, screen.height);
+      const diff = isLandscape() ? shortSide - window.innerHeight : longSide - 78 - window.innerHeight;
+      return diff > 1 && diff >= 30;
+    }
+
+    function showSwipeUp() {
+      if (shown) return;
+      shown = true;
+      game.classList.add('suspended');                 // game.suspend
+      overlay.classList.add('visible');                // height: 150vh → Dokument wird scrollbar
+      document.body.style.overflow = 'auto';
+      document.body.style.touchAction = 'auto';
+      document.documentElement.style.overscrollBehaviorY = 'none'; // kein Gummiband, das die Leisten zurückholt
+      window.scrollTo(0, 0);
+      log('Swipe-up: Aufforderung gezeigt (Spiel pausiert)');
+    }
+
+    function hideSwipeUp() {
+      if (!shown) return;
+      shown = false;
+      overlay.classList.remove('visible');             // zurück auf height: 100%, unsichtbar
+      document.body.style.overflow = '';               // wieder overflow: hidden / touch-action: none aus CSS
+      document.body.style.touchAction = '';
+      log('Swipe-up: maximiert → Scrollen wieder gesperrt (Spiel läuft weiter)');
+      game.classList.remove('suspended');              // game.resume
+    }
+
+    function check(reason) {
+      if (!active) return;
+      const visible = supported() && !testDismissed && barsVisible();
+      $('game-status').textContent =
+        `innerHeight ${window.innerHeight} · screen ${screen.width}×${screen.height} · ` +
+        `${isLandscape() ? 'Querformat' : 'Hochformat'}\n` +
+        (supported() ? (visible ? 'Leisten sichtbar' : 'maximiert') : 'Swipe-up nicht aktiv auf diesem Gerät') +
+        (forced ? ' · swipeup=force' : '');
+      if (visible) showSwipeUp(); else hideSwipeUp();
+      if (reason) log(`Swipe-up-Prüfung (${reason}): ${visible ? 'Leisten sichtbar' : 'kein Handlungsbedarf'}`);
+    }
+
+    // iOS liefert die neue innerHeight teils erst verzögert → kurz nachprüfen
+    function scheduleCheck(reason) {
+      check(reason);
+      setTimeout(check, 100);
+      setTimeout(check, 500);
+    }
+
+    window.addEventListener('resize', () => scheduleCheck('resize'));
+    window.addEventListener('orientationchange', () => scheduleCheck('orientationchange'));
+    window.visualViewport?.addEventListener('resize', () => check());
+    window.addEventListener('scroll', () => check());
+
+    $('btn-swipe-debug').hidden = !forced;
+    $('btn-swipe-debug').addEventListener('click', () => { testDismissed = true; check('Test-Schliessen'); });
+
+    return {
+      open() {
+        active = true;
+        testDismissed = false;
+        document.documentElement.classList.add('game-mode');
+        game.setAttribute('aria-hidden', 'false');
+        log(`Spiel-Ansicht geöffnet · iPhone ${isIPhone} · iOS ${iosMajor || '–'} · Safari ${isSafari ? safariVersion || '?' : 'nein'} · iframe ${inIframe}`);
+        scheduleCheck('Start');
+      },
+      close() {
+        hideSwipeUp();
+        active = false;
+        document.documentElement.classList.remove('game-mode');
+        document.documentElement.style.overscrollBehaviorY = '';
+        game.setAttribute('aria-hidden', 'true');
+        log('Spiel-Ansicht geschlossen');
+      },
+      autostart: params.has('game'),
+    };
+  })();
+
+  $('btn-game').addEventListener('click', () => swipe.open());
+  $('btn-game-exit').addEventListener('click', () => swipe.close());
+  if (swipe.autostart) swipe.open();
 </script>
 </body>
 </html>
