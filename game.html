@@ -2,58 +2,61 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <!-- Identisch zu Playtech GPAS (gpasclient.html); interactive-widget ergänzt GLU zur Laufzeit -->
-  <meta name="viewport" id="gdkViewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, interactive-widget=resizes-content">
-  <title>Big21 Swipe-up</title>
+  <!-- Wie Playtech GPAS (gpasclient.html), plus viewport-fit=cover für randlose Darstellung im Querformat -->
+  <meta name="viewport" id="gdkViewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Swipe-up Test</title>
   <style>
     /* Basis-CSS 1:1 aus gpasclient.html */
     * { outline: none; margin: 0; padding: 0; }
-    html, body { width: 100%; height: 100%; background-color: black; }
+    html, body { width: 100%; height: 100%; background-color: #0b1f7a; } /* blau statt schwarz: keine dunklen Ränder */
     body { touch-action: none; overflow: hidden; }
     body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #fff; }
 
-    /* Spielfläche (bei GLU per Layer-System absolut positioniert) */
+    /* Spielfläche: füllt den ganzen Viewport (bei GLU per Layer-System absolut positioniert) */
     #game {
       position: absolute;
       left: 0; top: 0;
       width: 100%; height: 100%;
-      display: flex;
-      flex-direction: column;
       overflow: hidden;
-      background: radial-gradient(circle at 50% 45%, #1d4ed8, #0b1f7a 75%);
+      background: linear-gradient(135deg, #1e40af 0%, #2563eb 50%, #0b1f7a 100%);
     }
+    .stage {
+      position: absolute; inset: 0;
+      display: grid; place-items: center; align-content: center; gap: 12px;
+      text-align: center;
+    }
+    .stage h1 { font: 800 clamp(22px, 6vmin, 40px)/1.2 -apple-system, sans-serif; text-shadow: 0 2px 12px #0006; }
+
+    /* Seiten-Chrome von swisslos.ch, liegt über der Spielfläche */
+    .chrome { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
     .protect {
-      flex: none; background: #222; text-align: center;
-      font: italic 600 11px/22px -apple-system, sans-serif; position: relative;
+      background: #222; text-align: center; position: relative;
+      font: italic 600 11px/22px -apple-system, sans-serif;
+      padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     }
     .protect a {
-      position: absolute; right: 0; top: 0; height: 100%; padding: 0 10px;
+      position: absolute; right: env(safe-area-inset-right); top: 0; height: 100%; padding: 0 10px;
       background: #15803d; color: #fff; font-style: normal; letter-spacing: .15em; text-decoration: none;
     }
     .site-header {
-      flex: none; display: flex; align-items: center; justify-content: space-between;
-      background: #fff; color: #111; padding: 6px 16px; font-weight: 800;
+      display: flex; align-items: center; justify-content: space-between;
+      background: #fff; color: #111; font-weight: 800;
+      padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
     }
     .site-header .logo { color: #e30613; font-size: 20px; }
     .site-header .title { color: #1d4ed8; font-size: 20px; }
     .site-header .balance { font-weight: 600; font-size: 14px; }
-    .stage { flex: 1; display: grid; place-items: center; align-content: center; gap: 3vmin; }
-    .card {
-      width: 18vmin; height: 25vmin; border-radius: 1.5vmin; background: #fff; color: #dc2626;
-      display: grid; place-items: center; font: 900 14vmin/1 -apple-system, sans-serif;
-      box-shadow: 0 1vmin 3vmin #0008; animation: flip 1.6s ease-in-out infinite;
+    /* Nach dem Swipe (Leisten weg, Scrollen gesperrt): weisser Header ausgeblendet */
+    html.locked .site-header { display: none; }
+
+    /* Diagnosezeile nur mit ?debug */
+    #status {
+      display: none; position: absolute; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom));
+      font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .75; text-align: center; white-space: pre-line;
     }
-    @keyframes flip { 50% { transform: rotate(-6deg) translateY(-1vmin); } }
-    #game.suspended .card { animation-play-state: paused; }
-    .tiles { display: flex; gap: 2vmin; }
-    .tile {
-      width: 13vmin; height: 9vmin; border-radius: 2vmin; background: #eef2ff; color: #1e3a8a;
-      display: grid; place-items: center; font: 900 6vmin/1 -apple-system, sans-serif;
-      box-shadow: 0 0 0 .6vmin #2563eb;
-    }
-    #status { font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .75; text-align: center; white-space: pre-line; }
+    html.debug #status { display: block; }
 
     /* Aufforderung: CSS 1:1 aus GLU media/web.css (.gdkSwipeUpOverlay) */
     .gdkSwipeUpOverlay {
@@ -64,7 +67,23 @@
       background-position-x: 50%;
       background-position-y: 25%;
     }
-    #swipe { left: 0; top: 0; height: 100%; visibility: hidden; z-index: 17; background-size: 120px 120px; }
+    #swipe { left: 0; top: 0; height: 100%; visibility: hidden; z-index: 17; }
+    /* Hinweis im anfangs sichtbaren Bereich zentriert (svh = Höhe mit eingeblendeten Leisten) */
+    #swipe .hint {
+      position: absolute; left: 0; right: 0; top: 0;
+      height: 100vh; height: 100svh;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+      text-align: center; pointer-events: none;
+    }
+    #swipe .hint p { font: 700 clamp(17px, 4.5vmin, 24px)/1.3 -apple-system, sans-serif; }
+    #swipe .hand { width: 72px; height: 72px; animation: swipe-hand 2s ease-in-out infinite; }
+    /* Die Bewegung läuft auf dem Element (nicht im SVG), darum wird nichts abgeschnitten */
+    @keyframes swipe-hand {
+      0%   { transform: translateY(24px) scale(1);   opacity: 0; }
+      20%  { transform: translateY(24px) scale(.9);  opacity: 1; }
+      70%  { transform: translateY(-24px) scale(.9); opacity: 1; }
+      100% { transform: translateY(-30px) scale(1);  opacity: 0; }
+    }
     #swipe .debug-close {
       position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
       font: 600 15px -apple-system, sans-serif; padding: 10px 14px; border: 0; border-radius: 10px;
@@ -75,18 +94,23 @@
 </head>
 <body>
   <div id="game">
-    <div class="protect">🛡 Spielerschutz <a href="index.html">EXIT</a></div>
-    <div class="site-header">
-      <span class="logo">SWISSLOS</span><span class="title">BIG21</span><span class="balance">CHF 21.70</span>
+    <div class="stage"><h1>Hier kommt das Spiel</h1></div>
+    <div class="chrome">
+      <div class="protect">🛡 Spielerschutz <a href="index.html">EXIT</a></div>
+      <div class="site-header">
+        <span class="logo">SWISSLOS</span><span class="title">SPIEL</span><span class="balance">CHF 21.70</span>
+      </div>
     </div>
-    <div class="stage">
-      <div class="card">6</div>
-      <div class="tiles"><div class="tile">2</div><div class="tile">2</div><div class="tile">8</div><div class="tile">14</div><div class="tile">9</div></div>
-      <div id="status"></div>
-    </div>
+    <div id="status"></div>
   </div>
 
   <div id="swipe" class="gdkSwipeUpOverlay">
+    <div class="hint">
+      <p>Zum Spielen bitte scrollen</p>
+      <svg class="hand" viewBox="0 0 64 64" aria-hidden="true">
+        <path fill="#fff" d="M26 8a5 5 0 0 1 10 0v20l2-.6a5 5 0 0 1 6 3.1l.1.3 3.3-.9a5 5 0 0 1 5.8 3.3l2.6 8.4a14 14 0 0 1-2.4 12.7L48 61H23l-9.6-14.4a5 5 0 0 1 7.7-6.3L26 45z"/>
+      </svg>
+    </div>
     <button class="debug-close" id="btn-debug" hidden>Test: Aufforderung schliessen</button>
   </div>
 
@@ -104,14 +128,6 @@
       lines.push(msg);
       if (lines.length > 3) lines.shift();
     }
-
-    // ---------- Animierte Hand als Hintergrundbild (bei GLU: gestures_swipe_up.svg) ----------
-    const handSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-      <style>g{animation:a 2s ease-in-out infinite;transform-origin:32px 40px}
-      @keyframes a{0%{transform:translateY(14px) scale(1);opacity:0}20%{transform:translateY(14px) scale(.9);opacity:1}
-      70%{transform:translateY(-14px) scale(.9);opacity:1}100%{transform:translateY(-18px) scale(1);opacity:0}}</style>
-      <g><path fill="#fff" d="M26 8a5 5 0 0 1 10 0v20l2-.6a5 5 0 0 1 6 3.1l.1.3 3.3-.9a5 5 0 0 1 5.8 3.3l2.6 8.4a14 14 0 0 1-2.4 12.7L48 61H23l-9.6-14.4a5 5 0 0 1 7.7-6.3L26 45z"/></g></svg>`;
-    const handUrl = 'data:image/svg+xml,' + encodeURIComponent(handSvg);
 
     // ---------- Plattform-Erkennung (GLU: Ta(), Yt(), ns()) ----------
     const isIos = /iPad|iPhone|iPod/.test(navigator.platform) || (navigator.platform == 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -203,7 +219,6 @@
     function resume() { game.classList.remove('suspended'); }
 
     function showSwipeUp() {
-      overlay.style.backgroundImage = 'url("' + handUrl + '")';
       document.documentElement.style.overscrollBehaviorY = 'none';
       document.body.style.touchAction = 'auto';
       document.body.style.overflow = 'auto';
@@ -254,6 +269,7 @@
     }
 
     function renderStatus() {
+      document.documentElement.classList.toggle('locked', active && state == 1 && getCurrentOrientation() == 'landscape');
       statusEl.textContent =
         `innerHeight ${innerHeight} · outerHeight ${outerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(scrollY)}\n` +
         `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
@@ -269,6 +285,7 @@
       active = !(isNaN(sv) || !isFinite(iosMajor) || iosMajor < 14 || excludedSafari);
     }
 
+    document.documentElement.classList.toggle('debug', params.has('debug'));
     document.getElementById('btn-debug').hidden = !forced;
     document.getElementById('btn-debug').addEventListener('click', () => { testDismissed = true; update(); });
 
