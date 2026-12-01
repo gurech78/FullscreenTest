@@ -141,7 +141,7 @@
   <div id="game">
     <div class="stage">
       <h1>Hier kommt das Spiel</h1>
-      <div class="version">Version: PR #11</div>
+      <div class="version">Version: PR #12</div>
       <div class="sim">Simulation Hochformat:
         <button type="button" data-sim="fit">Spiel passt</button>
         <button type="button" data-sim="tall">Spiel zu hoch</button>
@@ -210,6 +210,8 @@
 
     // ---------- Plattform-Erkennung (GLU: Ta(), Yt(), ns()) ----------
     const isIos = /iPad|iPhone|iPod/.test(navigator.platform) || (navigator.platform == 'MacIntel' && navigator.maxTouchPoints > 1);
+    // Alle iPhones, egal welcher Browser (Safari, Chrome, Firefox, Edge, In-App-Browser) und welche Version
+    const isIPhone = /iPhone|iPod/.test(navigator.platform) || /iPhone|iPod/.test(navigator.userAgent);
     function iosMajorVersion() {
       if (['iPhone', 'iPod', 'iPad'].indexOf(navigator.platform) == -1) return Number.POSITIVE_INFINITY;
       const m = /(OS |os |OS_)(\d+(([_.])\d)?(([_.])\d)?)/.exec(navigator.userAgent);
@@ -225,7 +227,6 @@
       return NaN;
     }
     const sv = safariVersion();
-    const excludedSafari = sv === 26 || sv === 26.1;   // GLU: ns()
     const iosMajor = iosMajorVersion();
 
     // ---------- Viewport (GLU: Klasse «bt» in glu.js) ----------
@@ -238,7 +239,7 @@
       const w = window.innerWidth, h = window.innerHeight;
       if (vp.width == w && vp.height == h) return;
       vp.width = w; vp.height = h;
-      if (isIos || forced) {
+      if (isIos || isIPhone || forced) {
         document.documentElement.style.height = h + 'px';
         document.documentElement.style.width = w + 'px';
         document.body.style.height = h + 'px';
@@ -256,7 +257,7 @@
       }
     }
     window.addEventListener('resize', updateAndExposeDebounced);
-    if (isIos || forced) setInterval(updateDimensionsAndMaybeDispatch, 500);
+    if (isIos || isIPhone || forced) setInterval(updateDimensionsAndMaybeDispatch, 500);
 
     // ---------- Viewport-Maximizer iOS (GLU: Klasse «vmi» in env_web.js) ----------
     // Zustände: 0 = inaktiv, 1 = normal, 2 = Aufforderung sichtbar
@@ -289,24 +290,26 @@
     }
     // Hochformat: Safari 26 klappt die Leisten nur teilweise ein. Darum wird nicht verlangt, dass das Spiel
     // danach ganz passt, sondern gesperrt, sobald die Leisten eingeklappt sind – wie im Querformat.
-    // Erkennung: innerHeight mind. 20 px über dem kleinsten Wert im Hochformat (= mit Leisten),
-    // oder ersatzweise: Aufforderung um mehr als 40 px gescrollt und Finger losgelassen.
+    // Erkennung: innerHeight mind. 20 px über dem kleinsten Wert im Hochformat (= mit Leisten).
+    // Absicherung in beiden Ausrichtungen: Aufforderung um mehr als 40 px gescrollt und Finger losgelassen
+    // gilt als erledigt – auch wenn der Browser seine Leisten gar nicht einklappt (z. B. In-App-Browser).
+    // Das Spiel wird dann gesperrt, nur eben etwas kleiner.
     let portraitMinH = Infinity;
     let reshowTimer = null;
     let reshowConfirmed = false;
-    let portraitScrolled = false;
+    let scrolledPastPrompt = false;
     let lockedH = 0;
     let touching = false;
     let scrollTimer = null;
     function portraitCollapsed() {
-      return window.innerHeight >= portraitMinH + 20 || portraitScrolled;
+      return window.innerHeight >= portraitMinH + 20 || scrolledPastPrompt;
     }
     function checkPortraitScroll() {
       clearTimeout(scrollTimer);
       scrollTimer = setTimeout(() => {
-        if (state == 2 && getCurrentOrientation() == 'portrait' && !touching && window.scrollY > 40) {
-          portraitScrolled = true;
-          log('Hochformat: gescrollt → sperren');
+        if (state == 2 && !touching && window.scrollY > 40) {
+          scrolledPastPrompt = true;
+          log('gescrollt → sperren');
           update();
         }
       }, 200);
@@ -341,7 +344,7 @@
       if (window.visualViewport && window.visualViewport.scale != 1) return true;
       if (getCurrentOrientation() == 'landscape') {
         if (window.screen.width - window.innerHeight < 30) return true;
-        if (iosMajor <= 17) return window.outerHeight - window.innerHeight < 30;
+        if (iosMajor <= 17 && !isNaN(sv)) return window.outerHeight - window.innerHeight < 30;
       }
       return false;
     }
@@ -350,7 +353,7 @@
     function isBrowserChromeMaximized() {
       if (browserStateRemovesSwipeUp() == true) return false;
       if (getCurrentOrientation() == 'landscape') {
-        if (window.innerHeight + 1 < window.screen.width) return true;
+        if (window.innerHeight + 1 < window.screen.width && !scrolledPastPrompt) return true;
         return false;
       }
       return portraitGameTooTall() && !portraitCollapsed();
@@ -403,7 +406,6 @@
 
     function activate() {
       if (state != 0) return;
-      if (iosMajor < 14) return;
       if (!initialized) {
         document.body.style.touchAction = 'none';
         document.body.style.overflow = 'hidden';
@@ -416,12 +418,10 @@
     function update() {
       const o = getCurrentOrientation();
       const rotated = o !== lastOrientation;
-      if (rotated) { lastOrientation = o; maximizedBySwipe = false; portraitMinH = Infinity; portraitScrolled = false; }
-      if (o == 'portrait') {
-        portraitMinH = Math.min(portraitMinH, window.innerHeight);
-        // Leisten wieder sichtbar (Fenster wieder niedriger als beim Sperren) → Scroll-Sperre aufheben
-        if (portraitScrolled && window.innerHeight < lockedH - 20) portraitScrolled = false;
-      }
+      if (rotated) { lastOrientation = o; maximizedBySwipe = false; portraitMinH = Infinity; scrolledPastPrompt = false; }
+      if (o == 'portrait') portraitMinH = Math.min(portraitMinH, window.innerHeight);
+      // Leisten wieder sichtbar (Fenster wieder niedriger als beim Sperren) → Scroll-Absicherung aufheben
+      if (scrolledPastPrompt && window.innerHeight < lockedH - 20) scrolledPastPrompt = false;
       let e = isBrowserChromeMaximized() ? 2 : 1;
       e = inputCheck(e);
       // Rückfall-Schutz Hochformat: aus dem gesperrten Zustand erst zurück zur Aufforderung,
@@ -450,7 +450,7 @@
     // Stufe 2, falls die Leisten nach 800 ms noch fehlen: Seite neu laden (beim Laden sind sie immer sichtbar).
     const EXIT_FLAG = 'fs-exit-reload';
     function exitFakeFullscreen() {
-      portraitScrolled = false;
+      scrolledPastPrompt = false;
       document.documentElement.classList.remove('pinned');
       log('Vollbild verlassen: Leisten zurückholen');
       exiting = true;
@@ -485,7 +485,7 @@
       renderSim();
       statusEl.textContent =
         `innerHeight ${innerHeight} · outerHeight ${outerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(scrollY)}\n` +
-        `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
+        `iPhone ${isIPhone ? 'ja' : 'nein'} · iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? 'nein' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
         (forced ? ' · force' : '') + `\nHochformat-Simulation: ${simMode === 'fit' ? 'Spiel passt' : 'Spiel zu hoch'} · Spiel ${gameHeight()}px · Platz ${availableHeight()}px · min ${isFinite(portraitMinH) ? portraitMinH : '–'} · eingeklappt ${portraitCollapsed() ? 'ja' : 'nein'}\n` + lines.join(' → ');
     }
 
@@ -494,8 +494,10 @@
       active = false;
     } else if (forced) {
       active = true;
-    } else if (isIos) {
-      active = !(isNaN(sv) || !isFinite(iosMajor) || iosMajor < 14 || excludedSafari);
+    } else {
+      // Erweitert gegenüber GLU: keine Einschränkung auf Safari, iOS ≥ 14 oder Safari ≠ 26.0/26.1.
+      // Absicherung, falls die Leisten nicht einklappen: Scrollen + Loslassen gilt als erledigt (siehe unten).
+      active = isIPhone;
     }
 
     document.getElementById('btn-debug').hidden = !forced;
