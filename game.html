@@ -47,7 +47,8 @@
     .stage h1 { font: 800 clamp(22px, 6vmin, 40px)/1.2 -apple-system, sans-serif; text-shadow: 0 2px 12px #0006; }
 
     /* Seiten-Chrome von swisslos.ch, liegt über der Spielfläche */
-    .chrome { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+    /* z-index über der Aufforderung (#swipe: 17): Header bleibt sichtbar und klickbar */
+    .chrome { position: absolute; top: 0; left: 0; right: 0; z-index: 20; }
     /* Header wie swisslos.ch (Header-Widget 1.0.34, mobile Variante < 1200px):
        Spielerschutz-Leiste 18px, Hauptzeile 48px, Rand 15px, Roboto/Arial */
     .chrome { font-family: "Roboto", "Arial", sans-serif; color: #262626; }
