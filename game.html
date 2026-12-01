@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <!-- Identisch zu Playtech GPAS (gpasclient.html); interactive-widget ergänzt GLU zur Laufzeit -->
+  <meta name="viewport" id="gdkViewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, interactive-widget=resizes-content">
+  <title>Big21 Swipe-up</title>
+  <style>
+    /* Basis-CSS 1:1 aus gpasclient.html */
+    * { outline: none; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; background-color: black; }
+    body { touch-action: none; overflow: hidden; }
+    body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #fff; }
+
+    /* Spielfläche (bei GLU per Layer-System absolut positioniert) */
+    #game {
+      position: absolute;
+      left: 0; top: 0;
+      width: 100%; height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #1d4ed8, #0b1f7a 75%);
+    }
+    .protect {
+      flex: none; background: #222; text-align: center;
+      font: italic 600 11px/22px -apple-system, sans-serif; position: relative;
+    }
+    .protect a {
+      position: absolute; right: 0; top: 0; height: 100%; padding: 0 10px;
+      background: #15803d; color: #fff; font-style: normal; letter-spacing: .15em; text-decoration: none;
+    }
+    .site-header {
+      flex: none; display: flex; align-items: center; justify-content: space-between;
+      background: #fff; color: #111; padding: 6px 16px; font-weight: 800;
+    }
+    .site-header .logo { color: #e30613; font-size: 20px; }
+    .site-header .title { color: #1d4ed8; font-size: 20px; }
+    .site-header .balance { font-weight: 600; font-size: 14px; }
+    .stage { flex: 1; display: grid; place-items: center; align-content: center; gap: 3vmin; }
+    .card {
+      width: 18vmin; height: 25vmin; border-radius: 1.5vmin; background: #fff; color: #dc2626;
+      display: grid; place-items: center; font: 900 14vmin/1 -apple-system, sans-serif;
+      box-shadow: 0 1vmin 3vmin #0008; animation: flip 1.6s ease-in-out infinite;
+    }
+    @keyframes flip { 50% { transform: rotate(-6deg) translateY(-1vmin); } }
+    #game.suspended .card { animation-play-state: paused; }
+    .tiles { display: flex; gap: 2vmin; }
+    .tile {
+      width: 13vmin; height: 9vmin; border-radius: 2vmin; background: #eef2ff; color: #1e3a8a;
+      display: grid; place-items: center; font: 900 6vmin/1 -apple-system, sans-serif;
+      box-shadow: 0 0 0 .6vmin #2563eb;
+    }
+    #status { font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .75; text-align: center; white-space: pre-line; }
+
+    /* Aufforderung: CSS 1:1 aus GLU media/web.css (.gdkSwipeUpOverlay) */
+    .gdkSwipeUpOverlay {
+      position: absolute !important;
+      width: 100%;
+      background: #000c;
+      background-repeat: no-repeat;
+      background-position-x: 50%;
+      background-position-y: 25%;
+    }
+    #swipe { left: 0; top: 0; height: 100%; visibility: hidden; z-index: 17; background-size: 120px 120px; }
+    #swipe .debug-close {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      font: 600 15px -apple-system, sans-serif; padding: 10px 14px; border: 0; border-radius: 10px;
+      background: #2563eb; color: #fff;
+    }
+    #swipe .debug-close[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <div class="protect">🛡 Spielerschutz <a href="index.html">EXIT</a></div>
+    <div class="site-header">
+      <span class="logo">SWISSLOS</span><span class="title">BIG21</span><span class="balance">CHF 21.70</span>
+    </div>
+    <div class="stage">
+      <div class="card">6</div>
+      <div class="tiles"><div class="tile">2</div><div class="tile">2</div><div class="tile">8</div><div class="tile">14</div><div class="tile">9</div></div>
+      <div id="status"></div>
+    </div>
+  </div>
+
+  <div id="swipe" class="gdkSwipeUpOverlay">
+    <button class="debug-close" id="btn-debug" hidden>Test: Aufforderung schliessen</button>
+  </div>
+
+<script>
+  // Nachbau der Playtech-GLU-Logik (GLU 6.103.1: glu.js Klasse «bt», env_web.js Klasse «vmi»)
+  (() => {
+    const params = new URLSearchParams(location.search);
+    const forced = params.get('swipeup') === 'force';
+    const overlay = document.getElementById('swipe');
+    const game = document.getElementById('game');
+    const statusEl = document.getElementById('status');
+    const lines = [];
+    function log(msg) {
+      console.log('[vmi]', msg);
+      lines.push(msg);
+      if (lines.length > 3) lines.shift();
+    }
+
+    // ---------- Animierte Hand als Hintergrundbild (bei GLU: gestures_swipe_up.svg) ----------
+    const handSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+      <style>g{animation:a 2s ease-in-out infinite;transform-origin:32px 40px}
+      @keyframes a{0%{transform:translateY(14px) scale(1);opacity:0}20%{transform:translateY(14px) scale(.9);opacity:1}
+      70%{transform:translateY(-14px) scale(.9);opacity:1}100%{transform:translateY(-18px) scale(1);opacity:0}}</style>
+      <g><path fill="#fff" d="M26 8a5 5 0 0 1 10 0v20l2-.6a5 5 0 0 1 6 3.1l.1.3 3.3-.9a5 5 0 0 1 5.8 3.3l2.6 8.4a14 14 0 0 1-2.4 12.7L48 61H23l-9.6-14.4a5 5 0 0 1 7.7-6.3L26 45z"/></g></svg>`;
+    const handUrl = 'data:image/svg+xml,' + encodeURIComponent(handSvg);
+
+    // ---------- Plattform-Erkennung (GLU: Ta(), Yt(), ns()) ----------
+    const isIos = /iPad|iPhone|iPod/.test(navigator.platform) || (navigator.platform == 'MacIntel' && navigator.maxTouchPoints > 1);
+    function iosMajorVersion() {
+      if (['iPhone', 'iPod', 'iPad'].indexOf(navigator.platform) == -1) return Number.POSITIVE_INFINITY;
+      const m = /(OS |os |OS_)(\d+(([_.])\d)?(([_.])\d)?)/.exec(navigator.userAgent);
+      try { return parseInt(m[0].replace(/[a-zA-Z\s]/g, '').replace(/\D/g, '.')); }
+      catch (e) { return Number.POSITIVE_INFINITY; }
+    }
+    function safariVersion() {
+      const ua = navigator.userAgent;
+      if (/^((?!chrome|crios|fxios).)*safari/i.test(ua)) {
+        const m = ua.match(/Version\/([\d.]+)/);
+        if (m) return parseFloat(m[1]);
+      }
+      return NaN;
+    }
+    const sv = safariVersion();
+    const excludedSafari = sv === 26 || sv === 26.1;   // GLU: ns()
+    const iosMajor = iosMajorVersion();
+
+    // ---------- Viewport (GLU: Klasse «bt» in glu.js) ----------
+    // Auf iOS werden html und body bei jeder Änderung fest auf innerWidth/innerHeight in px gesetzt.
+    // Auslöser: resize (sofort + 20 ms nachgezogen) und zusätzlich Polling alle 500 ms.
+    const vp = { width: 0, height: 0 };
+    let debounceId = -1;
+    function updateDimensionsAndMaybeDispatch() {
+      debounceId = -1;
+      const w = window.innerWidth, h = window.innerHeight;
+      if (vp.width == w && vp.height == h) return;
+      vp.width = w; vp.height = h;
+      if (isIos || forced) {
+        document.documentElement.style.height = h + 'px';
+        document.documentElement.style.width = w + 'px';
+        document.body.style.height = h + 'px';
+        document.body.style.width = w + 'px';
+      }
+      onViewportModelChanged();
+    }
+    function updateAndExposeDebounced() {
+      if (debounceId == -1) {
+        updateDimensionsAndMaybeDispatch();
+        debounceId = setTimeout(updateDimensionsAndMaybeDispatch, 20);
+      }
+    }
+    window.addEventListener('resize', updateAndExposeDebounced);
+    if (isIos || forced) setInterval(updateDimensionsAndMaybeDispatch, 500);
+
+    // ---------- Viewport-Maximizer iOS (GLU: Klasse «vmi» in env_web.js) ----------
+    // Zustände: 0 = inaktiv, 1 = normal, 2 = Aufforderung sichtbar
+    let state = 0;
+    let active = false;
+    let initialized = false;
+    let testDismissed = false;
+    const landscapeOnlySwipeup = forced ? true : iosMajor >= 15;
+
+    function getCurrentOrientation() {
+      return vp.width > vp.height ? 'landscape' : 'portrait';
+    }
+    function browserStateRemovesSwipeUp() {
+      if (testDismissed) return true;
+      if (window.visualViewport && window.visualViewport.scale != 1) return true;
+      if (getCurrentOrientation() == 'landscape') {
+        if (window.screen.width - window.innerHeight < 30) return true;
+        if (iosMajor <= 17) return window.outerHeight - window.innerHeight < 30;
+      }
+      return false;
+    }
+    // Achtung, Namensgebung wie im Original: true = Leisten SICHTBAR → Aufforderung nötig
+    function isBrowserChromeMaximized() {
+      if (browserStateRemovesSwipeUp() == true) return false;
+      if (getCurrentOrientation() == 'landscape') {
+        if (window.innerHeight + 1 < window.screen.width) return true;
+      } else if (window.innerHeight + 78 + 1 < window.screen.height) return true;
+      return false;
+    }
+    // GLU: Us() – bei fokussiertem Eingabefeld keine Aufforderung
+    function inputCheck(e) {
+      const el = document.activeElement;
+      if (el == null) return e;
+      const t = el.localName.toLowerCase();
+      if (t == 'input' || t == 'textarea') {
+        window.scroll({ top: -1, left: 0, behavior: 'instant' });
+        return 1;
+      }
+      return e;
+    }
+    function suspend() { game.classList.add('suspended'); }
+    function resume() { game.classList.remove('suspended'); }
+
+    function showSwipeUp() {
+      overlay.style.backgroundImage = 'url("' + handUrl + '")';
+      document.documentElement.style.overscrollBehaviorY = 'none';
+      document.body.style.touchAction = 'auto';
+      document.body.style.overflow = 'auto';
+      window.scrollTo(0, 0);
+      overlay.style.visibility = 'visible';
+      overlay.style.height = '150vh';
+      log('Aufforderung gezeigt');
+    }
+    function hideSwipeUp() {
+      document.documentElement.style.overscrollBehaviorY = '';
+      document.body.style.touchAction = 'none';
+      document.body.style.overflow = 'hidden';
+      overlay.style.visibility = 'hidden';
+      overlay.style.height = '100%';
+      log('maximiert, Scrollen gesperrt');
+    }
+
+    function activate() {
+      if (state != 0) return;
+      if (iosMajor < 14) return;
+      if (!initialized) {
+        document.body.style.touchAction = 'none';
+        document.body.style.overflow = 'hidden';
+        initialized = true;
+      }
+      state = 1;
+      update();
+    }
+    function update() {
+      let e = isBrowserChromeMaximized() ? 2 : 1;
+      e = inputCheck(e);
+      if (state == 2 && e == 1) {
+        hideSwipeUp(); resume();
+      } else if (state == 1 && e == 2) {
+        if (landscapeOnlySwipeup) {
+          if (getCurrentOrientation() == 'landscape') { suspend(); showSwipeUp(); }
+          else { renderStatus(); return; }
+        } else { suspend(); showSwipeUp(); }
+      } else if (landscapeOnlySwipeup && state == 2) {
+        if (getCurrentOrientation() == 'landscape') { renderStatus(); return; }
+        hideSwipeUp(); state = 1; resume(); renderStatus(); return;
+      }
+      state = e;
+      renderStatus();
+    }
+    function onViewportModelChanged() {
+      if (state != 0) update(); else renderStatus();
+    }
+
+    function renderStatus() {
+      statusEl.textContent =
+        `innerHeight ${innerHeight} · outerHeight ${outerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(scrollY)}\n` +
+        `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
+        (forced ? ' · force' : '') + '\n' + lines.join(' → ');
+    }
+
+    // ---------- Auswahl des Maximizers (GLU: env_web.js) ----------
+    if (window != window.top || params.has('swipeupoff')) {
+      active = false;
+    } else if (forced) {
+      active = true;
+    } else if (isIos) {
+      active = !(isNaN(sv) || !isFinite(iosMajor) || iosMajor < 14 || excludedSafari);
+    }
+
+    document.getElementById('btn-debug').hidden = !forced;
+    document.getElementById('btn-debug').addEventListener('click', () => { testDismissed = true; update(); });
+
+    updateDimensionsAndMaybeDispatch();
+    window.scrollTo(0, 0);   // GLU: Klasse «kc»
+    if (active) activate(); else renderStatus();
+  })();
+</script>
+</body>
+</html>
