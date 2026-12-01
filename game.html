@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <!-- Wie Playtech GPAS (gpasclient.html), plus viewport-fit=cover für randlose Darstellung im Querformat -->
   <meta name="viewport" id="gdkViewport" content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;900&display=swap">
   <title>Swipe-up Test</title>
   <style>
     /* Basis-CSS 1:1 aus gpasclient.html */
@@ -23,34 +25,61 @@
       left: 0; top: 0;
       width: 100%; height: 100%;
       overflow: hidden;
-      background: linear-gradient(135deg, #1e40af 0%, #2563eb 50%, #0b1f7a 100%);
+      background: #0a0f2c;
     }
+    /* Spiel: im Querformat und im gesperrten Zustand bildschirmfüllend */
     .stage {
       position: absolute; inset: 0;
+      background: linear-gradient(135deg, #1e40af 0%, #2563eb 50%, #0b1f7a 100%);
       display: grid; place-items: center; align-content: center; gap: 12px;
       text-align: center;
     }
+    /* Hochformat, nicht gesperrt: Spiel mit fester Höhe unter Spielerschutz-Leiste und Header.
+       Ist es höher als der Platz, wird es unten abgeschnitten (= nicht ganz sichtbar). */
+    html.portrait:not(.locked) .stage { top: var(--chrome-h, 62px); bottom: auto; height: var(--game-h, 60vh); }
+    .version { font: 600 13px/1.3 -apple-system, sans-serif; opacity: .85; }
+    .sim { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; font: 600 12px -apple-system, sans-serif; }
+    .sim button {
+      font: 600 12px -apple-system, sans-serif; padding: 6px 10px; border-radius: 8px; cursor: pointer;
+      border: 1px solid #fff8; background: transparent; color: #fff;
+    }
+    .sim button[aria-pressed="true"] { background: #fff; color: #1e3a8a; }
     .stage h1 { font: 800 clamp(22px, 6vmin, 40px)/1.2 -apple-system, sans-serif; text-shadow: 0 2px 12px #0006; }
 
     /* Seiten-Chrome von swisslos.ch, liegt über der Spielfläche */
     .chrome { position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+    /* Header wie swisslos.ch (Header-Widget 1.0.34, mobile Variante < 1200px):
+       Spielerschutz-Leiste 18px, Hauptzeile 48px, Rand 15px, Roboto/Arial */
+    .chrome { font-family: "Roboto", "Arial", sans-serif; color: #262626; }
     .protect {
-      background: #222; text-align: center; position: relative;
-      font: italic 600 11px/22px -apple-system, sans-serif;
+      position: relative; display: flex; align-items: stretch; justify-content: center;
+      height: 18px; background: #262626;
       padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
     }
-    .protect a {
-      position: absolute; right: env(safe-area-inset-right); top: 0; height: 100%; padding: 0 10px;
-      background: #15803d; color: #fff; font-style: normal; letter-spacing: .15em; text-decoration: none;
-    }
+    .protect .protection-link { display: flex; align-items: center; justify-content: center; flex: 1 0 100%; }
+    .protect .protection-link img { height: 12px; width: auto; display: block; }
+    .protect .exit-link { position: absolute; top: 0; right: env(safe-area-inset-right); height: 100%; }
+    .protect .exit-link svg { height: 100%; display: block; }
     .site-header {
-      display: flex; align-items: center; justify-content: space-between;
-      background: #fff; color: #111; font-weight: 800;
-      padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left));
+      position: relative; display: flex; align-items: center;
+      min-height: 48px; box-sizing: border-box; background: #fff;
+      padding: 0 max(15px, env(safe-area-inset-right)) 0 max(15px, env(safe-area-inset-left));
+      box-shadow: 0 4px 15px 0 rgb(0 0 0 / .09);
     }
-    .site-header .logo { color: #e30613; font-size: 20px; }
-    .site-header .title { color: #1d4ed8; font-size: 20px; }
-    .site-header .balance { font-weight: 600; font-size: 14px; }
+    .site-header .left, .site-header .center, .site-header .right { display: flex; align-items: center; }
+    .site-header .left img { height: 38px; width: auto; display: block; }
+    .site-header .center { margin: 0 auto; gap: 15px; }
+    .site-header .center img { max-width: 72px; height: auto; display: block; }
+    .site-header .center .games-button { display: grid; place-items: center; width: 30px; height: 30px; color: #262626; }
+    .site-header .center .games-button svg { width: 24px; height: 24px; fill: currentColor; }
+    .site-header .right { gap: 12px; }
+    .site-header .avatar {
+      display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+      width: 24px; height: 24px; padding: 3px; border-radius: 50%;
+      background: #262626; color: #fff; font-size: 9px; font-weight: 900; line-height: 1; text-transform: uppercase;
+    }
+    .site-header .balance { font-size: 12px; line-height: 1.2; white-space: nowrap; color: #262626; text-decoration: none; }
+    .site-header .balance strong { font-weight: 900; }
     /* Nach dem Swipe (Leisten weg, Scrollen gesperrt): weisser Header ausgeblendet */
     html.locked .site-header { display: none; }
 
@@ -105,12 +134,37 @@
   <div id="game">
     <div class="stage">
       <h1>Hier kommt das Spiel</h1>
+      <div class="version">Version: PR #9</div>
+      <div class="sim">Simulation Hochformat:
+        <button type="button" data-sim="fit">Spiel passt</button>
+        <button type="button" data-sim="tall">Spiel zu hoch</button>
+      </div>
       <div id="status"></div>
     </div>
     <div class="chrome">
-      <div class="protect">🛡 Spielerschutz <a href="index.html">EXIT</a></div>
+      <div class="protect">
+        <a class="protection-link" href="index.html" aria-label="Spielerschutz">
+          <img src="assets/swisslos/spielerschutz-mobile.svg" alt="Spielerschutz">
+        </a>
+        <a class="exit-link" href="index.html" aria-label="Exit">
+          <svg viewBox="0 0 48 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="m0 0h48v18h-48z" fill="#28865f"/>
+            <path fill="#fff" d="m11.4197 13.2388s1.4706.0089 1.4784-.0011c.1224-.1551.1036-.5594-.1068-.9081-.3504-.5803-.8502-.8143-1.3714-.9032l.0041-9.42469-8.76131-.00168v6.15467h1.38435c.55764-.63597 1.27069-1.44996 1.28494-1.47074.10117-.14282.24092-.25385.40288-.32008.09363-.03972.19292-.06444.29424-.07326.0258-.00224 3.05306-.00224 3.07887 0 .10132.00881.20061.03353.29424.07326.162.06621.30178.17724.40297.32008.01537.02246.84372 1.45564.86162 1.50122.093.23728-.0068.50656-.2319.6259s-.50388.05076-.64798-.15939c-.01519-.02209-.7834-1.36588-.7834-1.36588h-1.13651l.94355 2.01396.20032 2.50193h2.18492c.3071 0 .9148.0827 1.2283.6017.1281.2123.1967.4208.1222.5152-.0024.003-.0612.0021-.1381.0009-.0778-.0013-.1742-.0028-.2495-.0008-.0482.0013-3.94304.0005-3.95003 0-.18506-.0128-.33576-.1538-.36104-.3376-.00205-.0151-.20246-2.5317-.20246-2.5317l-1.97115 3.9351c-.21605.453-.66949.7448-1.17108.7537-.27645.0031-.52223-.045-.5855-.1609-.0041-.0074 2.51295-4.97619 2.51295-4.97619l-.81302-1.73545-1.14304 1.28423h-1.81182v6.02571l.74947.8244h1.51619l-.74947-.9582h1.3564l.74947.9582h5.88983l-.7547-.7983zm-5.23444-9.12572c.36752.15229.60715.51106.60715.90902 0 .5434-.44034.98391-.98353.98391-.3978 0-.75643-.23972-.90866-.60738-.15223-.36767-.06808-.79086.21321-1.07226.28128-.2814.70431-.36558 1.07183-.21329zm14.18464 7.18392v1.703h-5.396v-7.99956h5.2836v1.70306h-2.9605v1.36701h2.7729v1.63576h-2.7729v1.59093zm10.0471-6.29682h-2.5983l-.7368 2.31917h-.0251l-.737-2.31917h-2.5983l1.9611 3.94382-2.0735 4.0558h2.5607l.8868-2.4089h.0251l.8866 2.4089h2.5983l-2.086-4.0558zm3.438 0v7.99962h2.3233v-7.99962zm9.7339 1.77015h1.7486v-1.77015h-5.7957v1.77015h1.7237v6.22947h2.3234z"/>
+          </svg>
+        </a>
+      </div>
       <div class="site-header">
-        <span class="logo">SWISSLOS</span><span class="title">SPIEL</span><span class="balance">CHF 21.70</span>
+        <div class="left"><img src="assets/swisslos/swisslos-logo.svg" alt="Swisslos"></div>
+        <div class="center">
+          <img src="assets/swisslos/big21-logo.svg" alt="Big21">
+          <span class="games-button" aria-label="Spiele">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m1 4c0-1.65685 1.34315-3 3-3s3 1.34315 3 3-1.34315 3-3 3-3-1.34315-3-3zm8 0c0-1.65685 1.3431-3 3-3s3 1.34315 3 3-1.3431 3-3 3-3-1.34315-3-3zm8 0c0-1.65685 1.3431-3 3-3s3 1.34315 3 3-1.3431 3-3 3-3-1.34315-3-3zm-16 8c0-1.6569 1.34315-3 3-3s3 1.3431 3 3-1.34315 3-3 3-3-1.3431-3-3zm8 0c0-1.6569 1.3431-3 3-3s3 1.3431 3 3-1.3431 3-3 3-3-1.3431-3-3zm8 0c0-1.6569 1.3431-3 3-3s3 1.3431 3 3-1.3431 3-3 3-3-1.3431-3-3zm-16 8c0-1.6569 1.34315-3 3-3s3 1.3431 3 3-1.34315 3-3 3-3-1.3431-3-3zm8 0c0-1.6569 1.3431-3 3-3s3 1.3431 3 3-1.3431 3-3 3-3-1.3431-3-3zm8 0c0-1.6569 1.3431-3 3-3s3 1.3431 3 3-1.3431 3-3 3-3-1.3431-3-3z"/></svg>
+          </span>
+        </div>
+        <div class="right">
+          <span class="avatar">JU</span>
+          <span class="balance">CHF <strong>21.70</strong></span>
+        </div>
       </div>
       <button class="fs-toggle" id="btn-fs-exit" title="Vollbild verlassen" aria-label="Vollbild verlassen">
         <svg viewBox="0 0 24 24"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg>
@@ -199,7 +253,45 @@
     let active = false;
     let initialized = false;
     let testDismissed = false;
-    const landscapeOnlySwipeup = forced ? true : iosMajor >= 15;
+    let exiting = false;          // «Vollbild verlassen» läuft gerade
+    let maximizedBySwipe = false; // Hochformat: per Swipe maximiert → gesperrt wie im Querformat
+    let lastOrientation = null;
+
+    // ---------- Hochformat: Spiel passt / zu hoch (Erweiterung, nicht Teil von GLU) ----------
+    // Simulation über ?portrait=fit|tall oder die Buttons im Spiel. Spielhöhe relativ zur langen Bildschirmseite:
+    //   fit  = 55 % → passt mit eingeblendeten Leisten und Header → keine Aufforderung
+    //   tall = 80 % → passt erst nach dem Ausblenden der Leisten → Aufforderung wie im Querformat
+    const SIM_RATIO = { fit: 0.55, tall: 0.8 };
+    let simMode = params.get('portrait') === 'fit' ? 'fit' : 'tall';
+    const protectEl = document.querySelector('.protect');
+    const headerEl = document.querySelector('.site-header');
+    let headerH = 0;
+    function chromeFullHeight() {   // Spielerschutz-Leiste + Header (Header-Höhe gemerkt, auch wenn ausgeblendet)
+      if (headerEl.offsetHeight > 0) headerH = headerEl.offsetHeight;
+      return protectEl.offsetHeight + headerH;
+    }
+    function gameHeight() {
+      return Math.round(Math.max(screen.width, screen.height) * SIM_RATIO[simMode]);
+    }
+    function availableHeight() {    // Platz fürs Spiel mit Leisten und Header
+      return window.innerHeight - chromeFullHeight();
+    }
+    function portraitGameTooTall() {
+      return gameHeight() > availableHeight();
+    }
+    function renderSim() {
+      document.querySelectorAll('[data-sim]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sim === simMode)));
+      game.style.setProperty('--game-h', gameHeight() + 'px');
+      game.style.setProperty('--chrome-h', chromeFullHeight() + 'px');
+    }
+    document.querySelectorAll('[data-sim]').forEach((b) => b.addEventListener('click', () => {
+      simMode = b.dataset.sim;
+      params.set('portrait', simMode);
+      history.replaceState(null, '', location.pathname + '?' + params.toString());
+      maximizedBySwipe = false;
+      log('Simulation: ' + (simMode === 'fit' ? 'Spiel passt' : 'Spiel zu hoch'));
+      if (state != 0) update(); else renderStatus();
+    }));
 
     function getCurrentOrientation() {
       return vp.width > vp.height ? 'landscape' : 'portrait';
@@ -213,13 +305,15 @@
       }
       return false;
     }
-    // Achtung, Namensgebung wie im Original: true = Leisten SICHTBAR → Aufforderung nötig
+    // Achtung, Namensgebung wie im Original: true = Leisten SICHTBAR → Aufforderung nötig.
+    // Querformat wie GLU. Hochformat (erweitert): nur wenn das Spiel mit Leisten und Header nicht ganz sichtbar ist.
     function isBrowserChromeMaximized() {
       if (browserStateRemovesSwipeUp() == true) return false;
       if (getCurrentOrientation() == 'landscape') {
         if (window.innerHeight + 1 < window.screen.width) return true;
-      } else if (window.innerHeight + 78 + 1 < window.screen.height) return true;
-      return false;
+        return false;
+      }
+      return portraitGameTooTall();
     }
     // GLU: Us() – bei fokussiertem Eingabefeld keine Aufforderung
     function inputCheck(e) {
@@ -242,7 +336,13 @@
       window.scrollTo(0, 0);
       overlay.style.visibility = 'visible';
       overlay.style.height = '150vh';
+      maximizedBySwipe = false;
       log('Aufforderung gezeigt');
+      if (exiting) {
+        // Nach «Vollbild verlassen» kann noch ein sanftes Scrollen laufen → sicher ganz nach oben
+        exiting = false;
+        [0, 100, 300, 600].forEach((t) => setTimeout(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }), t));
+      }
     }
     function hideSwipeUp() {
       document.documentElement.style.overscrollBehaviorY = '';
@@ -264,19 +364,18 @@
       state = 1;
       update();
     }
+    // Gegenüber GLU vereinfacht: Das Hochformat entscheidet über die Spielhöhe statt über «nur Querformat».
     function update() {
+      const o = getCurrentOrientation();
+      const rotated = o !== lastOrientation;
+      if (rotated) { lastOrientation = o; maximizedBySwipe = false; }
       let e = isBrowserChromeMaximized() ? 2 : 1;
       e = inputCheck(e);
       if (state == 2 && e == 1) {
         hideSwipeUp(); resume();
+        maximizedBySwipe = !rotated;   // per Swipe maximiert (nicht bloss gedreht)
       } else if (state == 1 && e == 2) {
-        if (landscapeOnlySwipeup) {
-          if (getCurrentOrientation() == 'landscape') { suspend(); showSwipeUp(); }
-          else { renderStatus(); return; }
-        } else { suspend(); showSwipeUp(); }
-      } else if (landscapeOnlySwipeup && state == 2) {
-        if (getCurrentOrientation() == 'landscape') { renderStatus(); return; }
-        hideSwipeUp(); state = 1; resume(); renderStatus(); return;
+        suspend(); showSwipeUp();
       }
       state = e;
       renderStatus();
@@ -289,6 +388,8 @@
     const EXIT_FLAG = 'fs-exit-reload';
     function exitFakeFullscreen() {
       log('Vollbild verlassen: Leisten zurückholen');
+      exiting = true;
+      maximizedBySwipe = false;
       document.documentElement.classList.remove('locked');
       document.documentElement.style.overscrollBehaviorY = '';
       document.body.style.touchAction = 'auto';
@@ -313,11 +414,14 @@
     }
 
     function renderStatus() {
-      document.documentElement.classList.toggle('locked', active && state == 1 && getCurrentOrientation() == 'landscape');
+      const portrait = getCurrentOrientation() == 'portrait';
+      document.documentElement.classList.toggle('portrait', portrait);
+      document.documentElement.classList.toggle('locked', active && state == 1 && (!portrait || maximizedBySwipe));
+      renderSim();
       statusEl.textContent =
         `innerHeight ${innerHeight} · outerHeight ${outerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(scrollY)}\n` +
         `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
-        (forced ? ' · force' : '') + '\n' + lines.join(' → ');
+        (forced ? ' · force' : '') + `\nHochformat-Simulation: ${simMode === 'fit' ? 'Spiel passt' : 'Spiel zu hoch'} · Spiel ${gameHeight()}px · Platz ${availableHeight()}px\n` + lines.join(' → ');
     }
 
     // ---------- Auswahl des Maximizers (GLU: env_web.js) ----------
