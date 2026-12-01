@@ -63,7 +63,6 @@
     }
     .fs-toggle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
     html.locked #btn-fs-exit { display: grid; }
-    html.released #btn-fs-enter { display: grid; }
 
     /* Messwerte unter dem Titel */
     #status { font: 11px/1.4 ui-monospace, Menlo, monospace; opacity: .8; text-align: center; white-space: pre-line; padding: 0 16px; }
@@ -115,9 +114,6 @@
       </div>
       <button class="fs-toggle" id="btn-fs-exit" title="Vollbild verlassen" aria-label="Vollbild verlassen">
         <svg viewBox="0 0 24 24"><path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/></svg>
-      </button>
-      <button class="fs-toggle" id="btn-fs-enter" title="Vollbild" aria-label="Vollbild">
-        <svg viewBox="0 0 24 24"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg>
       </button>
     </div>
   </div>
@@ -285,32 +281,32 @@
       state = e;
       renderStatus();
     }
-    // ---------- Gefakten Vollbildmodus verlassen / wieder aktivieren (nicht Teil von GLU) ----------
-    // Verlassen: Maximizer abschalten (wie GLU deactivate()) und die Seite wieder normal scrollbar
-    // machen. Ohne touch-action:none und Overscroll-Sperre holt eine Wischbewegung nach unten
-    // die Safari-Leisten zurück; die Aufforderung erscheint dann nicht mehr.
-    let released = false;
+    // ---------- Gefakten Vollbildmodus verlassen (nicht Teil von GLU) ----------
+    // Ziel: Safari-Leisten wieder einblenden → die normale Logik zeigt dann die Aufforderung wie beim Start.
+    // Safari hat dafür keine API. Stufe 1: Seite kurz scrollbar machen und nach oben scrollen
+    // (eine Scrollbewegung nach oben blendet die Leisten normalerweise ein).
+    // Stufe 2, falls die Leisten nach 800 ms noch fehlen: Seite neu laden (beim Laden sind sie immer sichtbar).
+    const EXIT_FLAG = 'fs-exit-reload';
     function exitFakeFullscreen() {
-      if (state == 2) hideSwipeUp();
-      state = 0;
-      released = true;
-      resume();
+      log('Vollbild verlassen: Leisten zurückholen');
+      document.documentElement.classList.remove('locked');
       document.documentElement.style.overscrollBehaviorY = '';
       document.body.style.touchAction = 'auto';
       document.body.style.overflow = 'auto';
-      log('Vollbild verlassen, Seite scrollbar');
-      renderStatus();
-    }
-    function enterFakeFullscreen() {
-      released = false;
-      document.body.style.touchAction = 'none';
-      document.body.style.overflow = 'hidden';
-      state = 1;
-      log('Vollbild wieder aktiviert');
-      update();
+      overlay.style.height = '150vh';               // Dokument höher als der Viewport → scrollbar
+      window.scrollTo(0, 80);
+      requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+      setTimeout(() => {
+        if (state == 2) return;                       // Leisten sind zurück, Aufforderung läuft bereits
+        log('Leisten nicht zurück → Seite neu laden');
+        try { sessionStorage.setItem(EXIT_FLAG, '1'); } catch (e) { /* ohne Storage einfach neu laden */ }
+        location.reload();
+      }, 800);
     }
     document.getElementById('btn-fs-exit').addEventListener('click', exitFakeFullscreen);
-    document.getElementById('btn-fs-enter').addEventListener('click', enterFakeFullscreen);
+    try {
+      if (sessionStorage.getItem(EXIT_FLAG)) { sessionStorage.removeItem(EXIT_FLAG); log('nach «Vollbild verlassen» neu geladen'); }
+    } catch (e) { /* ignorieren */ }
 
     function onViewportModelChanged() {
       if (state != 0) update(); else renderStatus();
@@ -318,10 +314,9 @@
 
     function renderStatus() {
       document.documentElement.classList.toggle('locked', active && state == 1 && getCurrentOrientation() == 'landscape');
-      document.documentElement.classList.toggle('released', active && released);
       statusEl.textContent =
         `innerHeight ${innerHeight} · outerHeight ${outerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(scrollY)}\n` +
-        `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? (released ? 'pausiert' : 'aktiv') : 'inaktiv'} · Zustand ${state}` +
+        `iOS ${isFinite(iosMajor) ? iosMajor : '–'} · Safari ${isNaN(sv) ? '–' : sv} · Maximizer ${active ? 'aktiv' : 'inaktiv'} · Zustand ${state}` +
         (forced ? ' · force' : '') + '\n' + lines.join(' → ');
     }
 
