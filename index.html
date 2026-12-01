@@ -157,9 +157,9 @@
     html.game-mode #game {
       display: flex;
       flex-direction: column;
-      position: relative;
-      width: 100%;
-      height: 100%;
+      position: fixed;   /* füllt den sichtbaren Bereich, auch wenn das Dokument gescrollt ist */
+      inset: 0;
+      z-index: 1;
       background: radial-gradient(circle at 50% 45%, #1d4ed8, #0b1f7a 75%);
       color: #fff;
       overflow: hidden;
@@ -321,6 +321,9 @@
     <div class="status" id="game-status"></div>
   </div>
 </div>
+
+<!-- Hält nach dem Maximieren die Dokumenthöhe, damit die Scrollposition nicht auf 0 zurückspringt -->
+<div id="scroll-spacer" aria-hidden="true"></div>
 
 <!-- Aufforderung (entspricht .gdkSwipeUpOverlay); direkt unter body, damit 150vh das Dokument verlängert -->
 <div class="swipe-overlay" id="swipe-overlay">
@@ -539,6 +542,9 @@
     let active = false;     // Spiel-Ansicht offen
     let shown = false;      // Aufforderung sichtbar
     let testDismissed = false;
+    let touching = false;   // Finger auf dem Display?
+    let hideTimer = null;
+    const spacer = $('scroll-spacer');
 
     const isIPhone = /iPhone|iPod/.test(ua);
     const iosMajor = +((ua.match(/OS (\d+)_/) || [])[1] || 0);
@@ -576,6 +582,8 @@
     function showSwipeUp() {
       if (shown) return;
       shown = true;
+      clearTimeout(hideTimer);
+      spacer.style.height = '0';
       game.classList.add('suspended');                 // game.suspend
       overlay.classList.add('visible');                // height: 150vh → Dokument wird scrollbar
       document.body.style.overflow = 'auto';
@@ -588,10 +596,14 @@
     function hideSwipeUp() {
       if (!shown) return;
       shown = false;
+      // Wichtig: Die Dokumenthöhe darf nicht unter innerHeight + scrollY fallen. Sonst springt die
+      // Scrollposition auf 0 und Safari blendet die Leisten sofort wieder ein.
+      const y = window.scrollY;
+      spacer.style.height = (window.innerHeight + y) + 'px';
       overlay.classList.remove('visible');             // zurück auf height: 100%, unsichtbar
       document.body.style.overflow = '';               // wieder overflow: hidden / touch-action: none aus CSS
       document.body.style.touchAction = '';
-      log('Swipe-up: maximiert → Scrollen wieder gesperrt (Spiel läuft weiter)');
+      log(`Swipe-up: maximiert → Scrollen gesperrt bei scrollY ${y} (Spiel läuft weiter)`);
       game.classList.remove('suspended');              // game.resume
     }
 
@@ -599,11 +611,22 @@
       if (!active) return;
       const visible = supported() && !testDismissed && barsVisible();
       $('game-status').textContent =
-        `innerHeight ${window.innerHeight} · screen ${screen.width}×${screen.height} · ` +
+        `innerHeight ${window.innerHeight} · screen ${screen.width}×${screen.height} · scrollY ${Math.round(window.scrollY)} · ` +
         `${isLandscape() ? 'Querformat' : 'Hochformat'}\n` +
         (supported() ? (visible ? 'Leisten sichtbar' : 'maximiert') : 'Swipe-up nicht aktiv auf diesem Gerät') +
         (forced ? ' · swipeup=force' : '');
-      if (visible) showSwipeUp(); else hideSwipeUp();
+      if (visible) {
+        clearTimeout(hideTimer);
+        showSwipeUp();
+      } else if (shown) {
+        // Nicht mitten in der Wischbewegung sperren: erst nach dem Loslassen und kurzer Ruhezeit,
+        // wenn die Leisten dann immer noch weg sind.
+        if (touching) return;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+          if (active && !touching && !(supported() && !testDismissed && barsVisible())) hideSwipeUp();
+        }, 300);
+      }
       if (reason) log(`Swipe-up-Prüfung (${reason}): ${visible ? 'Leisten sichtbar' : 'kein Handlungsbedarf'}`);
     }
 
@@ -618,6 +641,9 @@
     window.addEventListener('orientationchange', () => scheduleCheck('orientationchange'));
     window.visualViewport?.addEventListener('resize', () => check());
     window.addEventListener('scroll', () => check());
+    window.addEventListener('touchstart', () => { touching = true; clearTimeout(hideTimer); }, { passive: true });
+    ['touchend', 'touchcancel'].forEach((type) =>
+      window.addEventListener(type, () => { touching = false; scheduleCheck(); }, { passive: true }));
 
     $('btn-swipe-debug').hidden = !forced;
     $('btn-swipe-debug').addEventListener('click', () => { testDismissed = true; check('Test-Schliessen'); });
@@ -633,6 +659,9 @@
       },
       close() {
         hideSwipeUp();
+        clearTimeout(hideTimer);
+        spacer.style.height = '0';
+        window.scrollTo(0, 0);
         active = false;
         document.documentElement.classList.remove('game-mode');
         document.documentElement.style.overscrollBehaviorY = '';
